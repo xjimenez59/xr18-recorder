@@ -285,10 +285,10 @@ function build(data) {
   buildEq(data.eq || {available: false}); if (data.eq && data.eq.available) showEqOn(data.eq.on);
   $('title').textContent = data.name;
   $('limit').textContent = data.max_db < 10
-    ? `Plafond de sécurité : ${data.max_db > 0 ? '+' : ''}${data.max_db} dB (zone hachurée inatteignable)` : '';
+    ? `Volume général et retours plafonnés à ${data.max_db > 0 ? '+' : ''}${data.max_db} dB (zone hachurée inatteignable)` : '';
   const list = $('list'); list.replaceChildren(); rows = {};
   for (const s of data.sources) {
-    const r = makeStrip(s, data.max_fader);
+    const r = makeStrip(s, s.max_fader);
     r.set(s.fader); rows[s.id] = r; list.append(r.strip);
   }
 }

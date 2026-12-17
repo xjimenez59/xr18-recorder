@@ -66,6 +66,10 @@ SOURCES = (  # les voies d'abord, les retours d'effets (réglés rarement) à la
     + [(sid, prefix, name) for sid, (prefix, name, _c) in FX_SOURCES.items()]
 )
 _BY_ID = {s[0]: s for s in SOURCES}
+# Les départs des voies vont jusqu'au maximum de la console : le plafond `mix_max_db` ne concerne
+# que le volume général du bus et les retours (aux, réverbs).
+CHANNEL_MAX_DB = 10.0
+_CHANNEL_IDS = {f"ch{n:02d}" for n in range(1, NUM_INPUTS + 1)}
 
 # Égaliseur simple : (identifiant, libellé, bande de la console, type de bande, fréquence en Hz).
 # Types XR18 : 0 LCut, 1 LShv, 2 PEQ, 3 VEQ, 4 HShv, 5 HCut. Gain : flottant 0..1 = -15..+15 dB.
@@ -220,6 +224,9 @@ class MixerClient:
             if time.monotonic() >= deadline:
                 return
 
+    def _max_db(self, source: str) -> float:
+        return CHANNEL_MAX_DB if source in _CHANNEL_IDS else self.max_db
+
     def _check_bus(self, bus: int) -> None:
         if bus not in self.buses:
             raise MixError(f"bus {bus} non autorisé")
@@ -290,7 +297,8 @@ class MixerClient:
         master = v.get(_master_addr(bus))
         if isinstance(master, (int, float)):
             sources.append({"id": MASTER, "name": "Volume général", "master": True, "color": None,
-                            "fader": round(float(master), 4), "db": round(fader_to_db(float(master)), 1)})
+                            "fader": round(float(master), 4), "db": round(fader_to_db(float(master)), 1),
+                            "max_fader": round(db_to_fader(self.max_db), 4)})
         for sid, prefix, default in SOURCES:
             level = v.get(_level_addr(prefix, bus))
             if not isinstance(level, (int, float)):
@@ -305,6 +313,7 @@ class MixerClient:
             sources.append({
                 "id": sid, "name": name, "color": hexcolor, "kind": "fx" if sid in FX_SOURCES else "ch",
                 "fader": round(float(level), 4), "db": round(fader_to_db(float(level)), 1),
+                "max_fader": round(db_to_fader(self._max_db(sid)), 4),
             })
         bname = v.get(f"/bus/{bus}/config/name")
         return {"bus": bus, "name": str(bname).strip() if bname else f"Aux {bus}",
@@ -374,14 +383,14 @@ class MixerClient:
 
     # ---- écriture ---------------------------------------------------------
     def set_send(self, bus: int, source: str, db: float) -> float:
-        """Règle le départ `source` vers `bus` (dB, borné à [-90 ; max_db]). Renvoie la valeur appliquée."""
+        """Règle le départ `source` vers `bus` (dB, borné à [-90 ; +10] pour une voie, [-90 ; max_db] sinon). Renvoie la valeur appliquée."""
         self._check_bus(bus)
         addr = _source_addr(source, bus)
         if addr is None:
             raise MixError(f"source inconnue : {source}")
         if not isinstance(db, (int, float)) or db != db:
             raise MixError("niveau invalide")
-        db = max(MIN_DB, min(float(db), self.max_db))
+        db = max(MIN_DB, min(float(db), self._max_db(source)))
         if addr not in self._values:
             raise MixError(f"source indisponible : {source}")
         fader = round(db_to_fader(db), 4)

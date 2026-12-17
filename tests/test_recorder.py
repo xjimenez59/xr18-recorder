@@ -471,12 +471,13 @@ class MixerTests(unittest.TestCase):
     def test_set_clamped_and_restricted(self):
         from xr18rec.mixer import MixError, fader_to_db
         self.mx.get_bus(1)
-        applied = self.mx.set_send(1, "ch05", 6.0)  # au-dessus du plafond de -6 dB
-        self.assertAlmostEqual(applied, -6.0, places=1)
+        applied = self.mx.set_send(1, "ch05", 6.0)  # les voies ignorent le plafond de -6 dB
+        self.assertAlmostEqual(applied, 6.0, places=1)
         time.sleep(0.3)
         addr, val = self.xr.sets[-1]
         self.assertEqual(addr, "/ch/05/mix/01/level")
-        self.assertAlmostEqual(fader_to_db(val), -6.0, places=1)
+        self.assertAlmostEqual(fader_to_db(val), 6.0, places=1)
+        self.assertAlmostEqual(self.mx.set_send(1, "ch05", 20.0), 10.0, places=1)  # maximum de la console
         for bad in (lambda: self.mx.set_send(4, "ch01", -10),  # bus non autorisé
                     lambda: self.mx.set_send(1, "nope", -10),
                     lambda: self.mx.set_send(1, "aux", -10),  # source absente
@@ -512,7 +513,7 @@ class MixerTests(unittest.TestCase):
         fx1 = d["sources"][-2]
         self.assertEqual((fx1["name"], fx1["kind"], fx1["fader"]), ("Réverb instr.", "fx", 0.0))
         self.assertEqual(d["sources"][-1]["name"], "Réverb voix")
-        applied = self.mx.set_send(1, "fx2", 3.0)  # plafonné comme les autres départs (-6 dB ici)
+        applied = self.mx.set_send(1, "fx2", 3.0)  # plafonné, contrairement aux voies (-6 dB ici)
         self.assertAlmostEqual(applied, -6.0, places=1)
         time.sleep(0.3)
         addr, val = self.xr.sets[-1]

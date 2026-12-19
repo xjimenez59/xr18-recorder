@@ -203,8 +203,11 @@ def cmd_reaper(args) -> int:
         layout = xr18osc.fetch_layout(host)
     else:
         layout = reaper.load_layout(args.session)  # channels.json écrit au démarrage de la session
-    path = reaper.write_project(args.session, layout)
-    print(f"projet Reaper écrit : {path}" + ("" if layout else " (sans noms : channels.json absent)"))
+    target = None if args.no_gain else args.target_db
+    path = reaper.write_project(args.session, layout, target_db=target)
+    gain = reaper.common_gain_db(reaper.load_levels(args.session), target)
+    print(f"projet Reaper écrit : {path}" + ("" if layout else " (sans noms : channels.json absent)")
+          + (f" ; gain commun des pistes : +{gain} dB" if gain else ""))
     return 0
 
 
@@ -264,6 +267,9 @@ def main(argv=None) -> int:
     s.add_argument("session", help="dossier de session contenant take*.wav")
     s.add_argument("--host", help="IP de l'XR18 : relit les noms maintenant au lieu de channels.json")
     s.add_argument("--config")
+    s.add_argument("--target-db", type=float, default=reaper.DEFAULT_TARGET_DB,
+                   help="crête visée (dBFS) pour la voie la plus forte ; gain commun à toutes les pistes (défaut -12)")
+    s.add_argument("--no-gain", action="store_true", help="aucun gain : pistes à 0 dB")
     s.set_defaults(fn=cmd_reaper)
     s = sub.add_parser("info", help="affiche l'en-tête de WAV")
     s.add_argument("files", nargs="+")

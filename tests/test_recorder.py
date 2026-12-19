@@ -485,14 +485,14 @@ class MixerTests(unittest.TestCase):
             with self.assertRaises(MixError):
                 bad()
 
-    def test_master_clamped(self):
+    def test_master_not_clamped(self):
         from xr18rec.mixer import fader_to_db
         self.mx.get_bus(1)
-        self.assertAlmostEqual(self.mx.set_send(1, "master", 5.0), -6.0, places=1)
+        self.assertAlmostEqual(self.mx.set_send(1, "master", 5.0), 5.0, places=1)  # pas de plafond
         time.sleep(0.3)
         addr, val = self.xr.sets[-1]
         self.assertEqual(addr, "/bus/1/mix/fader")
-        self.assertAlmostEqual(fader_to_db(val), -6.0, places=1)
+        self.assertAlmostEqual(fader_to_db(val), 5.0, places=1)
 
     def _add_fx_and_eq(self, flat_bus_eq=True):
         for b in range(1, 7):

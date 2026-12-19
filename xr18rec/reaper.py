@@ -22,6 +22,13 @@ _SEGMENT = re.compile(r"take(?:-(\d+))?\.wav", re.IGNORECASE)
 
 LAYOUT_FILE = "channels.json"
 
+# Gain commun : les entrées de l'XR18 arrivent en USB vers -18 dBFS (niveau d'alignement), donc basses dans Reaper.
+# Le projet monte TOUTES les pistes du même nombre de dB (la balance reste celle de la console) pour amener la
+# crête la plus forte à TARGET_DB ; -12 dBFS laisse de la marge à la somme des pistes sur le bus principal.
+DEFAULT_TARGET_DB = -12.0
+MAX_GAIN_DB = 30.0
+FLOOR_DB = -41.0  # la mesure n'a que 8 bits : en dessous, c'est du bruit numérique (voir playback.SILENT_DB)
+
 
 def load_layout(directory: str) -> Layout | None:
     """Noms/couleurs mémorisés au démarrage de la session, ou None."""
@@ -39,6 +46,20 @@ def load_levels(directory: str) -> dict | None:
             return json.load(f)
     except (OSError, ValueError):
         return None
+
+
+def common_gain_db(levels: dict | None, target_db: float | None = DEFAULT_TARGET_DB) -> float:
+    """Gain (dB, >= 0) à appliquer à toutes les pistes pour que la crête la plus forte atteigne `target_db`.
+
+    0 sans bilan fiable (absent ou analyse partielle : les crêtes seraient sous-estimées), sans signal mesurable,
+    ou si la crête dépasse déjà la cible (on ne baisse jamais) ; plafonné à MAX_GAIN_DB."""
+    if target_db is None or not levels or levels.get("skipped_s", 0):
+        return 0.0
+    peaks = [c.get("peak_dbfs") for c in levels.get("channels", [])]
+    peaks = [p for p in peaks if isinstance(p, (int, float)) and p > FLOOR_DB]
+    if not peaks:
+        return 0.0
+    return round(max(0.0, min(target_db - max(peaks), MAX_GAIN_DB)), 1)
 
 
 def channel_names(layout: Layout | None, count: int) -> list[str]:
@@ -100,7 +121,7 @@ def _peakcol(rgb: tuple[int, int, int] | None) -> str:
     return f"    PEAKCOL {0x1000000 | r | (g << 8) | (b << 16)}\n"  # COLORREF (BGR) + drapeau « couleur définie »
 
 
-def build_project(directory: str, layout: Layout | None = None) -> str:
+def build_project(directory: str, layout: Layout | None = None, target_db: float | None = DEFAULT_TARGET_DB) -> str:
     segments = find_segments(directory)
     if not segments:
         raise wavtools.WavError("aucun segment take*.wav dans " + directory)
@@ -116,6 +137,8 @@ def build_project(directory: str, layout: Layout | None = None) -> str:
         t += i.seconds
 
     layout = layout or Layout()
+    levels = load_levels(directory)
+    volume = 10 ** (common_gain_db(levels, target_db) / 20)  # volume linéaire des pistes (1 = 0 dB)
     tracks: list[tuple[str, tuple[int, int, int] | None, int]] = []
     for n in range(1, min(NUM_INPUTS, ref.channels) + 1):
         s = layout.channels[n - 1]
@@ -128,10 +151,10 @@ def build_project(directory: str, layout: Layout | None = None) -> str:
            "  RIPPLE 0\n  AUTOXFADE 1\n",
            f"  SAMPLERATE {ref.rate} 0 0\n  TEMPO 120 4 4\n"]
     # marqueurs aux instants de saturation relevés pendant la prise (format à vérifier dans Reaper)
-    for k, (pos, label) in enumerate(_markers(load_levels(directory), channel_names(layout, ref.channels)), start=1):
+    for k, (pos, label) in enumerate(_markers(levels, channel_names(layout, ref.channels)), start=1):
         out.append(f"  MARKER {k} {pos:.6f} {_q(label)} 0 0 1 R {_guid()} 0\n")
     for name, rgb, mode in tracks:
-        out.append(f"  <TRACK {_guid()}\n    NAME {_q(name)}\n{_peakcol(rgb)}    NCHAN 2\n")
+        out.append(f"  <TRACK {_guid()}\n    NAME {_q(name)}\n{_peakcol(rgb)}    NCHAN 2\n    VOLPAN {volume:.6f} 0 -1 -1 1\n")
         for seg, pos, info in zip(segments, positions, infos):
             out.append(
                 "    <ITEM\n"
@@ -143,9 +166,10 @@ def build_project(directory: str, layout: Layout | None = None) -> str:
     return "".join(out)
 
 
-def write_project(directory: str, layout: Layout | None = None, name: str | None = None) -> str:
+def write_project(directory: str, layout: Layout | None = None, name: str | None = None,
+                  target_db: float | None = DEFAULT_TARGET_DB) -> str:
     path = os.path.join(directory, (name or os.path.basename(os.path.abspath(directory))) + ".rpp")
-    text = build_project(directory, layout)
+    text = build_project(directory, layout, target_db)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     return path

@@ -200,6 +200,35 @@ class ReaperMarkersTests(unittest.TestCase):
         self.assertNotIn("MARKER", self.build(False))
 
 
+class ReaperGainTests(unittest.TestCase):
+    def levels(self, peaks, skipped=0):
+        return {"skipped_s": skipped, "channels": [{"channel": i + 1, "peak_dbfs": p} for i, p in enumerate(peaks)]}
+
+    def test_common_gain(self):
+        # la crête la plus forte (-20) passe à -12 : +8 dB pour tout le monde
+        self.assertEqual(reaper.common_gain_db(self.levels([-30.0, -20.0, -25.0])), 8.0)
+        self.assertEqual(reaper.common_gain_db(self.levels([-20.0]), target_db=-6.0), 14.0)
+        self.assertEqual(reaper.common_gain_db(self.levels([-20.0]), target_db=None), 0.0)
+
+    def test_no_gain_when_unreliable_or_loud(self):
+        self.assertEqual(reaper.common_gain_db(None), 0.0)
+        self.assertEqual(reaper.common_gain_db(self.levels([-30.0], skipped=2.0)), 0.0)  # analyse partielle
+        self.assertEqual(reaper.common_gain_db(self.levels([-3.0, -50.0])), 0.0)  # déjà au-dessus : on ne baisse pas
+        self.assertEqual(reaper.common_gain_db(self.levels([None, -42.1])), 0.0)  # que du bruit numérique
+
+    def test_gain_capped_and_noise_ignored(self):
+        self.assertEqual(reaper.common_gain_db(self.levels([-40.0, None]), target_db=0.0), reaper.MAX_GAIN_DB)  # 40 dB demandés
+        self.assertEqual(reaper.common_gain_db(self.levels([-41.5, -20.0])), 8.0)  # voie au plancher ignorée
+
+    def test_volpan_in_project(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_wav(os.path.join(d, "take.wav"), 18, 4, pcm([[0.1] * 18] * 10, 4))
+            json.dump(self.levels([-24.0, -30.0]), open(os.path.join(d, "levels.json"), "w"))
+            text = reaper.build_project(d)
+            self.assertEqual(text.count("    VOLPAN 3.981072 0 -1 -1 1\n"), 17)  # +12 dB sur chacune des 17 pistes
+            self.assertIn("    VOLPAN 1.000000 0 -1 -1 1\n", reaper.build_project(d, target_db=None))
+
+
 class RecorderLevelsTests(unittest.TestCase):
     def setUp(self):
         os.environ["FAKE_ARECORD_SIGNAL"] = "1"

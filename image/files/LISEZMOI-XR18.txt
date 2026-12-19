@@ -18,7 +18,7 @@ Elle permet de regler le Pi sans l'ouvrir.
    segment_seconds   duree d'un fichier WAV (900 = 15 min). Maximum environ 1100 s a 18 voies.
    min_free_gb   espace libre minimal pour demarrer un enregistrement
    mix_buses     bus Aux proposes aux musiciens (1 a 6)
-   mix_max_db    plafond du volume general et des reverbs des retours in-ear, en dB (les voies vont a +10)
+   mix_max_db    plafond du retour aux et des reverbs des retours in-ear, en dB (voies et volume general a +10)
 
 2) ACCES : http://xr18rec.local/   (ou l'adresse IP du Pi dans le routeur)
    QR code des retours musiciens : page d'accueil.

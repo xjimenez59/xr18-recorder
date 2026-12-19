@@ -47,7 +47,7 @@ class Config:
     # Adresse IP de l'XR18 pour lire noms/couleurs des voies (OSC) ; vide = désactivé.
     xr18_host: str = ""
     xr18_osc_port: int = 10024
-    # Mix de retour (page /mix) : bus Aux proposés (1..6) et plafond du volume général et des retours (les voies vont à +10 dB).
+    # Mix de retour (page /mix) : bus Aux proposés (1..6) et plafond du retour aux et des réverbs (voies et volume général à +10 dB).
     mix_buses: list = field(default_factory=lambda: [1, 2, 3, 4, 5, 6])
     mix_max_db: float = 0.0
     mix_eq_max_db: float = 6.0  # gain positif maximal de l'égaliseur d'un retour (les coupures vont jusqu'à -15 dB)
